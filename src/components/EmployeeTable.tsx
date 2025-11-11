@@ -8,7 +8,7 @@ const EmployeeTable: React.FC = () => {
   const [displayedEmployees, setDisplayedEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>('');
-  const [visibleCount, setVisibleCount] = useState(50);
+  const [visibleCount, setVisibleCount] = useState(100);
   const tableRef = useRef<HTMLDivElement>(null);
 
   const columns: (keyof Employee)[] = [
@@ -23,9 +23,9 @@ const EmployeeTable: React.FC = () => {
       const data = await employeeService.fetchAllEmployees();
       console.log(`✅ EmployeeTable: Received ${data.length} employees from service`);
       setAllEmployees(data);
-      setDisplayedEmployees(data.slice(0, 50));
-      setVisibleCount(50);
-      console.log(`✅ EmployeeTable: State updated - allEmployees: ${data.length}, displaying: 50`);
+      setDisplayedEmployees(data.slice(0, 100));
+      setVisibleCount(100);
+      console.log(`✅ EmployeeTable: State updated - allEmployees: ${data.length}, displaying: 100`);
       console.log(`📊 VERIFICATION: All ${data.length} employees are stored and ready to display`);
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to load employee data';
@@ -38,7 +38,7 @@ const EmployeeTable: React.FC = () => {
 
   const loadMore = () => {
     if (visibleCount >= allEmployees.length) return;
-    const newCount = Math.min(visibleCount + 50, allEmployees.length);
+    const newCount = Math.min(visibleCount + 100, allEmployees.length);
     setDisplayedEmployees(allEmployees.slice(0, newCount));
     setVisibleCount(newCount);
     console.log(`📜 Loaded more: Now showing ${newCount} of ${allEmployees.length} employees`);
@@ -47,7 +47,7 @@ const EmployeeTable: React.FC = () => {
   const handleScroll = () => {
     if (!tableRef.current) return;
     const { scrollTop, scrollHeight, clientHeight } = tableRef.current;
-    if (scrollTop + clientHeight >= scrollHeight - 100 && visibleCount < allEmployees.length) {
+    if (scrollTop + clientHeight >= scrollHeight - 200 && visibleCount < allEmployees.length) {
       loadMore();
     }
   };
@@ -58,10 +58,19 @@ const EmployeeTable: React.FC = () => {
 
   useEffect(() => {
     const container = tableRef.current;
-    if (container) {
-      container.addEventListener('scroll', handleScroll);
-      return () => container.removeEventListener('scroll', handleScroll);
-    }
+    if (!container) return;
+
+    let timeoutId: NodeJS.Timeout;
+    const debouncedScroll = () => {
+      clearTimeout(timeoutId);
+      timeoutId = setTimeout(handleScroll, 100);
+    };
+
+    container.addEventListener('scroll', debouncedScroll);
+    return () => {
+      clearTimeout(timeoutId);
+      container.removeEventListener('scroll', debouncedScroll);
+    };
   }, [visibleCount, allEmployees.length]);
 
   const handleRefresh = () => {
