@@ -106,6 +106,7 @@ class EmployeeService {
 
       const employees = allWorkers.map(worker => ({
         ...this.getEmptyColumns(),
+        'Trx Type': '305',
         'Employee ID': worker.PersonNumber
       } as Employee));
 
