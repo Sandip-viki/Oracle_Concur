@@ -5,10 +5,13 @@ import '../css/EmployeeTable.css';
 
 const EmployeeTable: React.FC = () => {
   const [allEmployees, setAllEmployees] = useState<Employee[]>([]);
+  const [filteredEmployees, setFilteredEmployees] = useState<Employee[]>([]);
   const [displayedEmployees, setDisplayedEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>('');
-  const [visibleCount, setVisibleCount] = useState(100);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState('');
+  const itemsPerPage = 50;
   const tableRef = useRef<HTMLDivElement>(null);
 
   const columns: (keyof Employee)[] = [
@@ -19,36 +22,54 @@ const EmployeeTable: React.FC = () => {
     setLoading(true);
     setError('');
     try {
-      console.log('🔄 EmployeeTable: Starting to load employees...');
       const data = await employeeService.fetchAllEmployees();
-      console.log(`✅ EmployeeTable: Received ${data.length} employees from service`);
       setAllEmployees(data);
-      setDisplayedEmployees(data.slice(0, 100));
-      setVisibleCount(100);
-      console.log(`✅ EmployeeTable: State updated - allEmployees: ${data.length}, displaying: 100`);
-      console.log(`📊 VERIFICATION: All ${data.length} employees are stored and ready to display`);
+      setFilteredEmployees(data);
+      updateDisplayedEmployees(data, 1);
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Failed to load employee data';
-      setError(errorMessage);
-      console.error('❌ Error loading employees:', err);
+      setError('Failed to load employee data');
     } finally {
       setLoading(false);
     }
   };
 
-  const loadMore = () => {
-    if (visibleCount >= allEmployees.length) return;
-    const newCount = Math.min(visibleCount + 100, allEmployees.length);
-    setDisplayedEmployees(allEmployees.slice(0, newCount));
-    setVisibleCount(newCount);
-    console.log(`📜 Loaded more: Now showing ${newCount} of ${allEmployees.length} employees`);
+  const updateDisplayedEmployees = (data: Employee[], page: number) => {
+    const startIndex = (page - 1) * itemsPerPage;
+    const endIndex = startIndex + itemsPerPage;
+    setDisplayedEmployees(data.slice(startIndex, endIndex));
+    setCurrentPage(page);
   };
 
-  const handleScroll = () => {
-    if (!tableRef.current) return;
-    const { scrollTop, scrollHeight, clientHeight } = tableRef.current;
-    if (scrollTop + clientHeight >= scrollHeight - 200 && visibleCount < allEmployees.length) {
-      loadMore();
+  const handleSearch = (value: string) => {
+    setSearchTerm(value);
+    const term = value.toLowerCase().trim();
+    
+    if (!term) {
+      setFilteredEmployees(allEmployees);
+      updateDisplayedEmployees(allEmployees, 1);
+      return;
+    }
+    
+    const filtered = allEmployees.filter(emp => {
+      const empId = emp['Employee ID']?.toLowerCase() || '';
+      const firstName = emp['First Name']?.toLowerCase() || '';
+      const middleName = emp['Middle Name']?.toLowerCase() || '';
+      const lastName = emp['Last Name']?.toLowerCase() || '';
+      const fullName = [firstName, middleName, lastName].filter(n => n).join(' ');
+      
+      return empId.includes(term) || fullName.includes(term);
+    });
+    
+    setFilteredEmployees(filtered);
+    updateDisplayedEmployees(filtered, 1);
+  };
+
+  const totalPages = Math.ceil(filteredEmployees.length / itemsPerPage);
+
+  const goToPage = (page: number) => {
+    if (page >= 1 && page <= totalPages) {
+      updateDisplayedEmployees(filteredEmployees, page);
+      tableRef.current?.scrollTo(0, 0);
     }
   };
 
@@ -56,45 +77,20 @@ const EmployeeTable: React.FC = () => {
     loadEmployees();
   }, []);
 
-  useEffect(() => {
-    const container = tableRef.current;
-    if (!container) return;
-
-    let timeoutId: NodeJS.Timeout;
-    const debouncedScroll = () => {
-      clearTimeout(timeoutId);
-      timeoutId = setTimeout(handleScroll, 100);
-    };
-
-    container.addEventListener('scroll', debouncedScroll);
-    return () => {
-      clearTimeout(timeoutId);
-      container.removeEventListener('scroll', debouncedScroll);
-    };
-  }, [visibleCount, allEmployees.length]);
-
-  const handleRefresh = () => {
-    loadEmployees();
-  };
-
   return (
     <div className="employee-table-container">
       <div className="employee-table-header">
-        <h2 className="employee-table-title">EMPLOYEE MANAGEMENT SYSTEM</h2>
-        <div className="header-controls">
-          <button 
-            className="refresh-button" 
-            onClick={handleRefresh}
-            disabled={loading}
-          >
-            {loading ? '⟳ Loading...' : '↻ Refresh'}
-          </button>
-        </div>
+        <h2 className="employee-table-title">Employee Database System</h2>
       </div>
-
-      <h3 className="section-title">
-        All Employee Records (Showing {displayedEmployees.length} of {allEmployees.length} employees)
-      </h3>
+      <div className="search-row">
+        <input
+          type="text"
+          className="search-input"
+          placeholder="Search by Employee ID or Name..."
+          value={searchTerm}
+          onChange={(e) => handleSearch(e.target.value)}
+        />
+      </div>
       <div className="title-separator"></div>
 
       {error && (
@@ -105,6 +101,10 @@ const EmployeeTable: React.FC = () => {
         <div className="loading">
           <div className="loading-spinner"></div>
           Loading employee data...
+        </div>
+      ) : filteredEmployees.length === 0 && searchTerm ? (
+        <div className="no-data">
+          No employees found matching "{searchTerm}"
         </div>
       ) : allEmployees.length === 0 ? (
         <div className="no-data">
@@ -132,11 +132,58 @@ const EmployeeTable: React.FC = () => {
               ))}
             </tbody>
           </table>
-          {visibleCount < allEmployees.length && (
-            <div className="loading-more">
-              Loading more...
-            </div>
-          )}
+
+        </div>
+      )}
+      {allEmployees.length > 0 && (
+        <div className="pagination-fixed">
+          <div className="pagination-controls">
+            <button 
+              onClick={() => goToPage(currentPage - 1)} 
+              disabled={currentPage === 1}
+              className="pagination-btn"
+            >
+              Previous
+            </button>
+            {[...Array(Math.min(5, totalPages))].map((_, i) => {
+              let pageNum;
+              if (totalPages <= 5) {
+                pageNum = i + 1;
+              } else if (currentPage <= 3) {
+                pageNum = i + 1;
+              } else if (currentPage >= totalPages - 2) {
+                pageNum = totalPages - 4 + i;
+              } else {
+                pageNum = currentPage - 2 + i;
+              }
+              return (
+                <button
+                  key={i}
+                  onClick={() => goToPage(pageNum)}
+                  className={currentPage === pageNum ? 'pagination-num active' : 'pagination-num'}
+                >
+                  {pageNum}
+                </button>
+              );
+            })}
+            {totalPages > 5 && <span className="pagination-dots">...</span>}
+            {totalPages > 5 && (
+              <button
+                onClick={() => goToPage(totalPages)}
+                className={currentPage === totalPages ? 'pagination-num active' : 'pagination-num'}
+              >
+                {totalPages}
+              </button>
+            )}
+            <button 
+              onClick={() => goToPage(currentPage + 1)} 
+              disabled={currentPage === totalPages}
+              className="pagination-btn"
+            >
+              Next
+            </button>
+          </div>
+          <span className="total-count">Total Employee: {allEmployees.length}</span>
         </div>
       )}
     </div>
